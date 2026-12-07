@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise RAG — Administrative Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: #0b1120;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .auth-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    input, select, button {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--red); color: #0f172a; }
+    main { padding: 24px; max-width: 1400px; margin: 0 auto; display: grid; gap: 20px; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .kpi-value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; }
+    h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #334155;
+    }
+    .badge.success { background: rgba(52, 211, 153, .15); color: var(--green); }
+    .badge.failed { background: rgba(248, 113, 113, .15); color: var(--red); }
+    .badge.restricted { background: rgba(251, 191, 36, .15); color: var(--amber); }
+    .form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .status-msg { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .bar-wrap { background: #0f172a; border-radius: 4px; height: 8px; width: 100%; overflow: hidden; }
+    .bar-fill { background: var(--accent); height: 100%; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Enterprise RAG — Administrative Dashboard</h1>
+    <div class="auth-bar">
+      <input id="tokenInput" type="password" placeholder="Bearer token (if auth enabled)" style="width:240px" />
+      <button onclick="refreshAll()">Refresh</button>
+      <span id="authStatus" class="status-msg"></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis">
+      <div class="card"><div class="kpi-label">Documents</div><div class="kpi-value" id="kpiDocs">0</div></div>
+      <div class="card"><div class="kpi-label">Stored Vectors</div><div class="kpi-value" id="kpiVectors">0</div></div>
+      <div class="card"><div class="kpi-label">OCR Pages</div><div class="kpi-value" id="kpiOcr">0</div></div>
+      <div class="card"><div class="kpi-label">Total Queries</div><div class="kpi-value" id="kpiQueries">0</div></div>
+      <div class="card"><div class="kpi-label">Avg Top Score</div><div class="kpi-value" id="kpiScore">0.00</div></div>
+      <div class="card"><div class="kpi-label">P95 Latency</div><div class="kpi-value" id="kpiP95">0 ms</div></div>
+    </section>
+
+    <section class="card">
+      <h2>Upload Document & Set Permissions</h2>
+      <div class="form-row">
+        <input id="fileInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown" />
+        <select id="visSelect">
+          <option value="internal">visibility: internal</option>
+          <option value="public">visibility: public</option>
+          <option value="restricted">visibility: restricted</option>
+        </select>
+        <input id="rolesInput" type="text" placeholder="allowed_roles (e.g. admin,editor)" />
+        <input id="groupsInput" type="text" placeholder="allowed_groups (e.g. finance)" />
+        <label style="font-size:13px"><input id="ocrCheck" type="checkbox" /> Force OCR</label>
+        <button onclick="uploadDocs()">Upload & Ingest</button>
+      </div>
+      <div id="uploadMsg" class="status-msg"></div>
+    </section>
+
+    <section class="card">
+      <h2>Documents & Ingestion Status</h2>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Filename</th><th>Type</th><th>Status</th><th>Chunks</th><th>OCR</th>
+              <th>Visibility</th><th>Latency</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="docsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>Retrieval Performance by Mode</h2>
+        <table>
+          <thead><tr><th>Mode</th><th>Queries</th><th>Avg Latency</th><th>Avg Top Score</th></tr></thead>
+          <tbody id="modeBody"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>System Latency (ms)</h2>
+        <table>
+          <thead><tr><th>Stage</th><th>Count</th><th>Avg</th><th>P50</th><th>P95</th><th>Max</th></tr></thead>
+          <tbody id="latencyBody"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Query Monitor</h2>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>User</th><th>Query</th><th>Mode</th><th>Reranked</th><th>Results</th><th>Top Score</th><th>Latency</th></tr></thead>
+          <tbody id="queriesBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function authHeaders() {
+      const tok = document.getElementById("tokenInput").value.trim();
+      return tok ? { "Authorization": "Bearer " + tok } : {};
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const headers = Object.assign({}, authHeaders(), opts.headers || {});
+      const res = await fetch(url, Object.assign({}, opts, { headers }));
+      if (!res.ok) {
+        const err = await res.text();
+        throw new Error(res.status + ": " + err);
+      }
+      return res.json();
+    }
+
+    async function uploadDocs() {
+      const files = document.getElementById("fileInput").files;
+      if (!files.length) return;
+      const fd = new FormData();
+      for (const f of files) fd.append("files", f);
+      fd.append("force_ocr", document.getElementById("ocrCheck").checked);
+      fd.append("visibility", document.getElementById("visSelect").value);
+      fd.append("allowed_roles", document.getElementById("rolesInput").value);
+      fd.append("allowed_groups", document.getElementById("groupsInput").value);
+
+      const msg = document.getElementById("uploadMsg");
+      msg.textContent = "Ingesting...";
+      try {
+        const data = await apiFetch("/api/v1/ingest", { method: "POST", body: fd });
+        msg.textContent = `Ingested ${data.total_files} file(s), stored ${data.total_vectors_stored} vectors.`;
+        await refreshAll();
+      } catch (e) {
+        msg.textContent = "Error: " + e.message;
+      }
+    }
+
+    async function deleteDoc(docId) {
+      await apiFetch(`/api/v1/documents/${encodeURIComponent(docId)}`, { method: "DELETE" });
+      await refreshAll();
+    }
+
+    async function cycleVisibility(docId, currentVis) {
+      const order = ["public", "internal", "restricted"];
+      const next = order[(order.indexOf(currentVis) + 1) % order.length];
+      await apiFetch(`/api/v1/admin/documents/${encodeURIComponent(docId)}/permissions`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibility: next, allowed_users: [], allowed_roles: [], allowed_groups: [] })
+      });
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      const statusEl = document.getElementById("authStatus");
+      try {
+        const data = await apiFetch("/api/v1/admin/overview");
+        statusEl.textContent = "Connected";
+
+        document.getElementById("kpiDocs").textContent = data.ingestion_summary.total_documents;
+        document.getElementById("kpiVectors").textContent = data.collection_stats.points_count || 0;
+        document.getElementById("kpiOcr").textContent = data.ingestion_summary.total_ocr_pages;
+        document.getElementById("kpiQueries").textContent = data.retrieval_performance.total_queries;
+        document.getElementById("kpiScore").textContent = data.retrieval_performance.avg_top_score.toFixed(3);
+        document.getElementById("kpiP95").textContent = data.system_latency.overall.p95_ms + " ms";
+
+        document.getElementById("docsBody").innerHTML = data.recent_documents.map(d => `
+          <tr>
+            <td>${d.filename}</td>
+            <td>${d.file_type}</td>
+            <td><span class="badge ${d.status}">${d.status}</span></td>
+            <td>${d.chunks_created}</td>
+            <td>${d.ocr_pages}</td>
+            <td><span class="badge ${d.visibility}">${d.visibility}</span></td>
+            <td>${d.latency_ms} ms</td>
+            <td>
+              <button class="secondary" onclick="cycleVisibility('${d.doc_id}', '${d.visibility}')">Toggle ACL</button>
+              <button class="danger" onclick="deleteDoc('${d.doc_id}')">Delete</button>
+            </td>
+          </tr>
+        `).join("");
+
+        document.getElementById("modeBody").innerHTML = data.retrieval_performance.by_mode.map(m => `
+          <tr><td>${m.mode}</td><td>${m.query_count}</td><td>${m.avg_latency_ms} ms</td><td>${m.avg_top_score.toFixed(3)}</td></tr>
+        `).join("");
+
+        const stages = ["ingestion", "retrieval", "generation", "overall"];
+        document.getElementById("latencyBody").innerHTML = stages.map(s => {
+          const st = data.system_latency[s];
+          return `<tr><td>${s}</td><td>${st.count}</td><td>${st.avg_ms}</td><td>${st.p50_ms}</td><td>${st.p95_ms}</td><td>${st.max_ms}</td></tr>`;
+        }).join("");
+
+        document.getElementById("queriesBody").innerHTML = data.recent_queries.map(q => `
+          <tr>
+            <td>${q.username || "-"}</td>
+            <td>${q.query_preview}</td>
+            <td>${q.mode}</td>
+            <td>${q.reranked}</td>
+            <td>${q.total_results}</td>
+            <td>${q.top_score ?? "-"}</td>
+            <td>${q.latency_ms} ms</td>
+          </tr>
+        `).join("");
+      } catch (e) {
+        statusEl.textContent = e.message;
+      }
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>
