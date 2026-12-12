@@ -46,13 +46,13 @@ class Settings(BaseSettings):
     hybrid_semantic_weight: float = 0.6
     hybrid_keyword_weight: float = 0.4
 
-    # LLM & answer generation settings
-    llm_api_base: str = "https://api.openai.com/v1"
+    # LLM & answer generation settings (local Ollama by default; online APIs optional)
+    llm_api_base: str = "http://localhost:11434/v1"
     llm_api_key: Optional[str] = None
-    llm_model: str = "gpt-4o-mini"
+    llm_model: str = "qwen3"
     llm_temperature: float = 0.1
     llm_max_tokens: int = 1200
-    llm_timeout_seconds: float = 60.0
+    llm_timeout_seconds: float = 120.0
     generation_min_evidence_score: float = 0.0
     generation_min_chunks: int = 1
 

@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import httpx
 from pydantic import BaseModel
 
 from rag_engine.admin import (
@@ -19,6 +20,7 @@ from rag_engine.admin import (
     UpdatePermissionsRequest,
 )
 from rag_engine.config import Settings, get_settings
+from rag_engine.evaluation import EvalReport, EvalRequest, RAGEvaluator
 from rag_engine.generation import (
     AnswerGenerator,
     GeneratedAnswer,
@@ -104,6 +106,14 @@ def get_answer_generator() -> AnswerGenerator:
             settings=retrieval.settings,
         )
     return _generator_instance
+
+
+def get_evaluator() -> RAGEvaluator:
+    """Return a RAGEvaluator backed by the shared retrieval and generation pipelines."""
+    return RAGEvaluator(
+        retrieval_pipeline=get_retrieval_pipeline(),
+        answer_generator=get_answer_generator(),
+    )
 
 
 def get_auth_service(settings: Settings = Depends(get_settings)) -> AuthService:
@@ -503,6 +513,11 @@ def generate_answer(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"LLM request failed ({exc}). Ensure your local Ollama server is running and the model is pulled, or check your online LLM_API_BASE/LLM_API_KEY.",
+        ) from exc
 
     elapsed = (time.perf_counter() - t0) * 1000
     tracker.record_query(
@@ -643,3 +658,28 @@ def admin_performance(
         "retrieval_performance": tracker.retrieval_performance(),
         "system_latency": tracker.system_latency(),
     }
+
+
+@app.post("/api/v1/evaluate", response_model=EvalReport)
+def run_evaluation(
+    request: EvalRequest,
+    user: UserPrincipal = Depends(require_permission(Permission.SYSTEM_STATS)),
+    evaluator: RAGEvaluator = Depends(get_evaluator),
+    audit: AuditLogger = Depends(get_audit_logger),
+) -> EvalReport:
+    """Run RAGAS-style retrieval and generation evaluation across benchmark cases."""
+    report = evaluator.evaluate(request, user=user)
+    audit.log(
+        event_type="evaluation.run",
+        resource="rag_evaluator",
+        action=request.mode.value,
+        outcome="success",
+        user=user,
+        details={
+            "total_cases": report.summary.total_cases,
+            "mean_recall_at_k": report.summary.mean_recall_at_k,
+            "mean_mrr": report.summary.mean_mrr,
+            "mean_ndcg_at_k": report.summary.mean_ndcg_at_k,
+        },
+    )
+    return report
