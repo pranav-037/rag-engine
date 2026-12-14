@@ -15,9 +15,11 @@ from rag_engine.api import (
     delete_document,
     generate_answer,
     get_audit_logs,
+    get_current_user,
     health_check,
     ingest_documents,
     issue_token,
+    readiness_check,
     retrieve_documents,
 )
 from rag_engine.config import Settings
@@ -231,3 +233,36 @@ def test_rejects_unsupported_file_type():
             )
         )
     assert exc_info.value.status_code == 415
+
+
+def test_service_api_key_authentication():
+    _, _, _, audit, auth, _, _ = _build_pipelines()
+    settings = Settings(auth_enabled=True, service_api_key="super-secret-service-key")
+
+    principal = get_current_user(
+        credentials=None,
+        api_key="super-secret-service-key",
+        auth_service=auth,
+        audit=audit,
+        settings=settings,
+    )
+    assert principal.user_id == "service-nexus-agents"
+    assert principal.username == "nexus-agents"
+    assert principal.role == Role.ADMIN
+
+    with pytest.raises(HTTPException) as exc_info:
+        get_current_user(
+            credentials=None,
+            api_key="wrong-key",
+            auth_service=auth,
+            audit=audit,
+            settings=settings,
+        )
+    assert exc_info.value.status_code == 401
+
+
+def test_readiness_check_returns_vector_store_stats():
+    ingest, _, _, _, _, _, _ = _build_pipelines()
+    result = readiness_check(pipeline=ingest)
+    assert result["status"] == "ready"
+    assert "vector_store" in result

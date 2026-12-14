@@ -1,0 +1,31 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: unless-stopped
+    # Keep Qdrant private on the internal Docker network (do not expose 6333 publicly)
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  nexus-knowledge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - qdrant
+    # Bind to loopback only; terminate HTTPS via Caddy/Nginx on the VPS host
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      AUDIT_LOG_PATH: /app/data/audit/audit.jsonl
+    volumes:
+      - audit_data:/app/data/audit
+      - fastembed_cache:/home/appuser/.cache
+
+volumes:
+  qdrant_data:
+  audit_data:
+  fastembed_cache:

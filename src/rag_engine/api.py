@@ -1,12 +1,14 @@
 """FastAPI application exposing secure ingestion, retrieval, generation, and audit endpoints."""
 
+import hmac
 import time
 from pathlib import Path
 from typing import Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 import httpx
 from pydantic import BaseModel
 
@@ -53,7 +55,18 @@ app = FastAPI(
     description="Enterprise RAG engine with secure ingestion, hybrid retrieval, grounded generation, and RBAC.",
 )
 
+_cors_origins = [o.strip() for o in get_settings().cors_origins.split(",") if o.strip()]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
 _bearer_scheme = HTTPBearer(auto_error=False)
+_api_key_scheme = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 _pipeline_instance: Optional[DocumentIngestionPipeline] = None
 _retrieval_instance: Optional[RetrievalPipeline] = None
@@ -150,13 +163,26 @@ def get_system_tracker() -> SystemTracker:
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_scheme),
+    api_key: Optional[str] = Depends(_api_key_scheme),
     auth_service: AuthService = Depends(get_auth_service),
     audit: AuditLogger = Depends(get_audit_logger),
     settings: Settings = Depends(get_settings),
 ) -> UserPrincipal:
-    """Authenticate the caller via Bearer token (or local dev principal if auth_enabled=False)."""
+    """Authenticate the caller via Bearer token, X-API-Key, or local dev mode."""
     if not settings.auth_enabled:
         return UserPrincipal(user_id="local-dev", username="local-dev", role=Role.ADMIN)
+
+    if (
+        settings.service_api_key
+        and isinstance(api_key, str)
+        and api_key
+        and hmac.compare_digest(api_key, settings.service_api_key)
+    ):
+        return UserPrincipal(
+            user_id="service-nexus-agents",
+            username="nexus-agents",
+            role=Role.ADMIN,
+        )
 
     if credentials is None or not credentials.credentials:
         audit.log(
@@ -274,6 +300,19 @@ class BatchIngestionResponse(BaseModel):
 def health_check() -> dict[str, str]:
     """Liveness check endpoint."""
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def readiness_check(pipeline: DocumentIngestionPipeline = Depends(get_pipeline)) -> dict[str, object]:
+    """Readiness check verifying vector store connectivity."""
+    try:
+        stats = pipeline.vector_store.collection_stats()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Vector store unavailable: {exc}",
+        ) from exc
+    return {"status": "ready", "vector_store": stats}
 
 
 @app.post("/api/v1/auth/token", response_model=TokenResponse)

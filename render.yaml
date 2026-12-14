@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: nexus-knowledge
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PRIVATE_MODE
+        value: "false"
+      - key: AUTH_ENABLED
+        value: "true"
+      - key: SEED_DEMO_USERS
+        value: "false"
+      - key: OCR_ENABLED
+        value: "false"
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: AUTH_SECRET_KEY
+        generateValue: true
+      - key: SERVICE_API_KEY
+        generateValue: true
+      - key: LLM_API_BASE
+        value: "https://api.openai.com/v1"
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: "gpt-4o-mini"

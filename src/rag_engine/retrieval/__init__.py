@@ -7,9 +7,16 @@ from rag_engine.retrieval.models import (
     RetrievalMode,
     RetrievalQuery,
     RetrievalResponse,
+    RetrievalStrategyConfig,
     RetrievedChunk,
 )
-from rag_engine.retrieval.pipeline import RetrievalPipeline
+from rag_engine.retrieval.pipeline import RetrievalPipeline, select_adaptive_top_k
+from rag_engine.retrieval.query_rewriter import (
+    QueryRewriter,
+    expand_acronyms,
+    extract_metadata_hints,
+    generate_multi_queries,
+)
 from rag_engine.retrieval.reranker import (
     CrossEncoderReranker,
     FastEmbedCrossEncoder,
@@ -23,12 +30,18 @@ __all__ = [
     "FastEmbedCrossEncoder",
     "HybridRetriever",
     "MetadataFilter",
+    "QueryRewriter",
     "RerankerProvider",
     "RetrievalMode",
     "RetrievalPipeline",
     "RetrievalQuery",
     "RetrievalResponse",
+    "RetrievalStrategyConfig",
     "RetrievedChunk",
     "SemanticRetriever",
+    "expand_acronyms",
+    "extract_metadata_hints",
+    "generate_multi_queries",
+    "select_adaptive_top_k",
     "tokenize",
 ]

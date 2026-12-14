@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     hybrid_rrf_k: int = 60
     hybrid_semantic_weight: float = 0.6
     hybrid_keyword_weight: float = 0.4
+    retrieval_enable_query_rewriting: bool = True
+    retrieval_enable_multi_query: bool = True
+    retrieval_max_query_variants: int = 3
+    retrieval_enable_metadata_expansion: bool = True
+    retrieval_enable_adaptive_top_k: bool = False
+    retrieval_adaptive_min_k: int = 1
+    retrieval_adaptive_score_drop_ratio: float = 0.5
 
     # LLM & answer generation settings (local Ollama by default; online APIs optional)
     llm_api_base: str = "http://localhost:11434/v1"
@@ -61,8 +68,12 @@ class Settings(BaseSettings):
     auth_secret_key: str = "change-me-in-production-enterprise-rag-secret"
     auth_token_ttl_minutes: int = 480
     seed_demo_users: bool = True
+    service_api_key: Optional[str] = None
     private_mode: bool = True
     audit_log_path: str = "./data/audit/audit.jsonl"
+
+    # Deployment & HTTP settings
+    cors_origins: str = ""
 
 
 @lru_cache

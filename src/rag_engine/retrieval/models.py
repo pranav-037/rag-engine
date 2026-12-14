@@ -154,6 +154,20 @@ class RetrievedChunk(BaseModel):
         )
 
 
+class RetrievalStrategyConfig(BaseModel):
+    """Per-request or default configurable retrieval strategy options."""
+
+    enable_query_rewriting: Optional[bool] = None
+    enable_multi_query: Optional[bool] = None
+    max_query_variants: Optional[int] = Field(None, ge=1, le=5)
+    enable_metadata_expansion: Optional[bool] = None
+    enable_adaptive_top_k: Optional[bool] = None
+    adaptive_min_k: Optional[int] = Field(None, ge=1, le=20)
+    adaptive_score_drop_ratio: Optional[float] = Field(None, ge=0.0, le=1.0)
+    candidate_multiplier: Optional[int] = Field(None, ge=1, le=10)
+    rrf_k: Optional[int] = Field(None, ge=1, le=200)
+
+
 class RetrievalQuery(BaseModel):
     """Request payload for the intelligent retrieval endpoint."""
 
@@ -164,13 +178,18 @@ class RetrievalQuery(BaseModel):
     filters: Optional[MetadataFilter] = None
     semantic_weight: Optional[float] = Field(None, ge=0.0, le=1.0)
     keyword_weight: Optional[float] = Field(None, ge=0.0, le=1.0)
+    strategy: Optional[RetrievalStrategyConfig] = None
 
 
 class RetrievalResponse(BaseModel):
     """Response payload containing ranked chunks and execution metadata."""
 
     query: str
+    rewritten_query: Optional[str] = None
+    expanded_queries: list[str] = Field(default_factory=list)
+    applied_filters: Optional[MetadataFilter] = None
     mode: RetrievalMode
     reranked: bool
+    adaptive_k_applied: bool = False
     total_results: int
     results: list[RetrievedChunk]
