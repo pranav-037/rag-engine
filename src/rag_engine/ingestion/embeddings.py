@@ -71,6 +71,7 @@ class OpenAICompatibleEmbeddingProvider:
         batch_size: int = 32,
         timeout_seconds: float = 60.0,
         private_mode: bool = True,
+        send_input_type: Optional[bool] = None,
     ) -> None:
         self.api_base = api_base.rstrip("/")
         self.api_key = api_key
@@ -78,6 +79,11 @@ class OpenAICompatibleEmbeddingProvider:
         self.batch_size = batch_size
         self.timeout_seconds = timeout_seconds
         self.private_mode = private_mode
+        self.send_input_type = (
+            send_input_type
+            if send_input_type is not None
+            else ("integrate.api.nvidia.com" in self.api_base.lower())
+        )
         self._dimension: int | None = None
 
     @property
@@ -88,8 +94,7 @@ class OpenAICompatibleEmbeddingProvider:
             self._dimension = len(probe[0])
         return self._dimension
 
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        """Generate dense vectors via POST /embeddings in batches."""
+    def _embed(self, texts: list[str], input_type: str) -> list[list[float]]:
         if not texts:
             return []
         validate_private_endpoint(
@@ -105,10 +110,13 @@ class OpenAICompatibleEmbeddingProvider:
         with httpx.Client(timeout=self.timeout_seconds) as client:
             for start in range(0, len(texts), self.batch_size):
                 batch = texts[start : start + self.batch_size]
+                payload: dict[str, object] = {"model": self.model_name, "input": batch}
+                if self.send_input_type:
+                    payload["input_type"] = input_type
                 response = client.post(
                     f"{self.api_base}/embeddings",
                     headers=headers,
-                    json={"model": self.model_name, "input": batch},
+                    json=payload,
                 )
                 response.raise_for_status()
                 items = sorted(response.json()["data"], key=lambda item: item["index"])
@@ -117,6 +125,14 @@ class OpenAICompatibleEmbeddingProvider:
         if vectors:
             self._dimension = len(vectors[0])
         return vectors
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        """Generate dense vectors for document chunks via POST /embeddings."""
+        return self._embed(texts, input_type="passage")
+
+    def embed_query(self, query: str) -> list[float]:
+        """Generate a dense vector for a search query via POST /embeddings."""
+        return self._embed([query], input_type="query")[0]
 
 
 def build_embedding_provider(settings: Settings) -> EmbeddingProvider:

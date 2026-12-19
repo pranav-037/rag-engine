@@ -42,7 +42,10 @@ class SemanticRetriever:
         if not query.strip():
             return []
 
-        query_vector = self.embedding_provider.embed_documents([query])[0]
+        if hasattr(self.embedding_provider, "embed_query"):
+            query_vector = self.embedding_provider.embed_query(query)
+        else:
+            query_vector = self.embedding_provider.embed_documents([query])[0]
         meta_qdrant = filters.to_qdrant_filter() if filters else None
         access_qdrant = build_access_qdrant_filter(user) if user else None
         combined_filter = _merge_qdrant_filters(meta_qdrant, access_qdrant)

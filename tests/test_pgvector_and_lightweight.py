@@ -169,3 +169,44 @@ def test_retrieval_skips_reranker_when_disabled():
     )
     resp = pipeline.retrieve("test query", mode=RetrievalMode.SEMANTIC, rerank=True)
     assert resp.reranked is False
+
+
+def test_nvidia_nim_embedding_sends_input_type(monkeypatch):
+    captured: list[dict[str, object]] = []
+
+    class _FakeResponse:
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict[str, object]:
+            return {"data": [{"index": 0, "embedding": [0.1, 0.2, 0.3]}]}
+
+    class _FakeHttpxClient:
+        def __init__(self, **_kwargs) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, _url: str, headers=None, json=None):
+            del headers
+            captured.append(dict(json or {}))
+            return _FakeResponse()
+
+    monkeypatch.setattr("rag_engine.ingestion.embeddings.httpx.Client", _FakeHttpxClient)
+
+    provider = OpenAICompatibleEmbeddingProvider(
+        api_base="https://integrate.api.nvidia.com/v1",
+        api_key="nvapi-test",
+        model_name="nvidia/llama-3.2-nv-embedqa-1b-v2",
+        private_mode=False,
+    )
+    assert provider.send_input_type is True
+    provider.embed_documents(["doc chunk"])
+    provider.embed_query("search question")
+
+    assert captured[0]["input_type"] == "passage"
+    assert captured[1]["input_type"] == "query"
