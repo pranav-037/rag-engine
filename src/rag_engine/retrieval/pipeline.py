@@ -3,8 +3,12 @@
 from typing import Optional
 
 from rag_engine.config import Settings, get_settings
-from rag_engine.ingestion.embeddings import EmbeddingProvider, FastEmbedProvider
-from rag_engine.ingestion.vector_store import QdrantVectorStore
+from rag_engine.ingestion.embeddings import (
+    EmbeddingProvider,
+    FastEmbedProvider,
+    build_embedding_provider,
+)
+from rag_engine.ingestion.vector_store import QdrantVectorStore, build_vector_store
 from rag_engine.retrieval.bm25 import BM25Index
 from rag_engine.retrieval.hybrid import HybridRetriever
 from rag_engine.retrieval.models import (
@@ -107,17 +111,8 @@ class RetrievalPipeline:
         query_rewriter: Optional[QueryRewriter] = None,
     ) -> None:
         self.settings = settings or get_settings()
-        self.embedding_provider = embedding_provider or FastEmbedProvider(
-            model_name=self.settings.embedding_model,
-            batch_size=self.settings.embedding_batch_size,
-        )
-        self.vector_store = vector_store or QdrantVectorStore(
-            collection_name=self.settings.qdrant_collection,
-            url=self.settings.qdrant_url,
-            api_key=self.settings.qdrant_api_key,
-            local_path=self.settings.qdrant_local_path,
-            private_mode=self.settings.private_mode,
-        )
+        self.embedding_provider = embedding_provider or build_embedding_provider(self.settings)
+        self.vector_store = vector_store or build_vector_store(self.settings)
         self.bm25_index = bm25_index if bm25_index is not None else BM25Index()
         self.semantic_retriever = SemanticRetriever(
             embedding_provider=self.embedding_provider,
@@ -224,7 +219,8 @@ class RetrievalPipeline:
         rrf_k = strat.rrf_k or self.settings.hybrid_rrf_k
 
         resolved_top_k = top_k or self.settings.retrieval_default_top_k
-        candidate_k = resolved_top_k * multiplier if rerank else resolved_top_k
+        should_rerank = rerank and self.settings.reranker_enabled
+        candidate_k = resolved_top_k * multiplier if should_rerank else resolved_top_k
 
         if mode in (RetrievalMode.BM25, RetrievalMode.HYBRID):
             self._ensure_bm25_hydrated()
@@ -259,7 +255,7 @@ class RetrievalPipeline:
         ]
         candidates = _fuse_multi_query_results(result_lists, rrf_k=rrf_k, limit=candidate_k)
 
-        if rerank and candidates:
+        if should_rerank and candidates:
             ranked = self.reranker.rerank(query=rewritten, candidates=candidates, top_k=resolved_top_k)
             reranked = True
         else:

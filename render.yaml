@@ -13,10 +13,18 @@ services:
         value: "false"
       - key: OCR_ENABLED
         value: "false"
-      - key: QDRANT_URL
+      - key: RERANKER_ENABLED
+        value: "false"
+      - key: VECTOR_STORE_BACKEND
+        value: "pgvector"
+      - key: PGVECTOR_TABLE
+        value: "enterprise_documents"
+      - key: DATABASE_URL
         sync: false
-      - key: QDRANT_API_KEY
-        sync: false
+      - key: EMBEDDING_PROVIDER
+        value: "api"
+      - key: EMBEDDING_MODEL
+        value: "text-embedding-3-small"
       - key: AUTH_SECRET_KEY
         generateValue: true
       - key: SERVICE_API_KEY

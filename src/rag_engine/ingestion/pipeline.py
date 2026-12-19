@@ -6,7 +6,11 @@ from typing import Any, Optional
 
 from rag_engine.config import Settings, get_settings
 from rag_engine.ingestion.chunker import SectionAwareChunker
-from rag_engine.ingestion.embeddings import EmbeddingProvider, FastEmbedProvider
+from rag_engine.ingestion.embeddings import (
+    EmbeddingProvider,
+    FastEmbedProvider,
+    build_embedding_provider,
+)
 from rag_engine.ingestion.extractors import (
     BaseExtractor,
     DOCXExtractor,
@@ -19,7 +23,7 @@ from rag_engine.ingestion.extractors import (
 from rag_engine.ingestion.models import FileType, IngestionResult
 from rag_engine.ingestion.normalizer import normalize_document
 from rag_engine.ingestion.section_parser import parse_sections
-from rag_engine.ingestion.vector_store import QdrantVectorStore
+from rag_engine.ingestion.vector_store import QdrantVectorStore, build_vector_store
 from rag_engine.security.models import DocumentAccessPolicy
 
 
@@ -41,17 +45,8 @@ class DocumentIngestionPipeline:
     ) -> None:
         self.settings = settings or get_settings()
         self.ocr_engine = ocr_engine or RapidOCREngine()
-        self.embedding_provider = embedding_provider or FastEmbedProvider(
-            model_name=self.settings.embedding_model,
-            batch_size=self.settings.embedding_batch_size,
-        )
-        self.vector_store = vector_store or QdrantVectorStore(
-            collection_name=self.settings.qdrant_collection,
-            url=self.settings.qdrant_url,
-            api_key=self.settings.qdrant_api_key,
-            local_path=self.settings.qdrant_local_path,
-            private_mode=self.settings.private_mode,
-        )
+        self.embedding_provider = embedding_provider or build_embedding_provider(self.settings)
+        self.vector_store = vector_store or build_vector_store(self.settings)
         self.chunker = SectionAwareChunker(
             chunk_size=self.settings.chunk_size,
             chunk_overlap=self.settings.chunk_overlap,

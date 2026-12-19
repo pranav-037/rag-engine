@@ -15,15 +15,23 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # Vector store settings ("auto", "qdrant", or "pgvector")
+    vector_store_backend: str = "auto"
+    database_url: Optional[str] = None
+    pgvector_table: str = "enterprise_documents"
+
     # Qdrant vector store settings
     qdrant_url: Optional[str] = None
     qdrant_api_key: Optional[str] = None
     qdrant_local_path: str = "./data/qdrant"
     qdrant_collection: str = "enterprise_documents"
 
-    # Embedding settings
+    # Embedding settings ("fastembed" or "api")
+    embedding_provider: str = "fastembed"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_batch_size: int = 32
+    embedding_api_base: Optional[str] = None
+    embedding_api_key: Optional[str] = None
 
     # Chunking settings
     chunk_size: int = 1000
@@ -39,6 +47,7 @@ class Settings(BaseSettings):
     max_file_size_mb: int = 50
 
     # Retrieval & reranking settings
+    reranker_enabled: bool = True
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     retrieval_default_top_k: int = 5
     retrieval_candidate_multiplier: int = 3

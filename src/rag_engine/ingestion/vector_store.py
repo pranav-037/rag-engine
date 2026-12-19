@@ -110,8 +110,11 @@ class QdrantVectorStore:
         query_vector: list[float],
         limit: int = 10,
         query_filter: Optional[Filter] = None,
+        filters: Optional[Any] = None,
+        user: Optional[Any] = None,
     ) -> list[tuple[dict[str, Any], float]]:
         """Query Qdrant for the most similar vectors, returning (payload, score) pairs."""
+        del filters, user  # Qdrant uses pre-built query_filter
         if not self.client.collection_exists(self.collection_name):
             return []
         response = self.client.query_points(
@@ -189,3 +192,24 @@ class QdrantVectorStore:
             "points_count": info.points_count or 0,
             "status": str(info.status),
         }
+
+
+def build_vector_store(settings: Any):
+    """Construct the configured vector store backend (qdrant or pgvector)."""
+    backend = settings.vector_store_backend.strip().lower()
+    use_pgvector = backend == "pgvector" or (backend == "auto" and bool(settings.database_url))
+    if use_pgvector:
+        from rag_engine.ingestion.pgvector_store import PgVectorStore
+
+        return PgVectorStore(
+            database_url=settings.database_url or "",
+            table_name=settings.pgvector_table,
+            private_mode=settings.private_mode,
+        )
+    return QdrantVectorStore(
+        collection_name=settings.qdrant_collection,
+        url=settings.qdrant_url,
+        api_key=settings.qdrant_api_key,
+        local_path=settings.qdrant_local_path,
+        private_mode=settings.private_mode,
+    )

@@ -51,6 +51,8 @@ class SemanticRetriever:
             query_vector=query_vector,
             limit=top_k,
             query_filter=combined_filter,
+            filters=filters,
+            user=user,
         )
 
         results: list[RetrievedChunk] = []
