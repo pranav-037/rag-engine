@@ -91,6 +91,7 @@ class PgVectorStore:
         validate_private_endpoint(database_url, private_mode=private_mode, service_name="Postgres")
         self.database_url = database_url
         self.table_name = _validate_table_name(table_name)
+        self.collection_name = self.table_name
         self._conn_factory = conn_factory
         self._initialized_dim: Optional[int] = None
 

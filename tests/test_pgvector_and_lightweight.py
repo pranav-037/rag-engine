@@ -244,3 +244,30 @@ def test_api_embedding_handles_missing_index_field(monkeypatch):
         private_mode=False,
     )
     assert provider.embed_query("hello") == [0.25, 0.75]
+
+
+def test_ingestion_pipeline_with_pgvector_store():
+    from rag_engine.ingestion import DocumentIngestionPipeline
+
+    log: list[tuple[str, object]] = []
+    store = PgVectorStore(
+        database_url="postgresql://postgres:pw@db.example.supabase.co:5432/postgres",
+        table_name="enterprise_documents",
+        private_mode=False,
+        conn_factory=lambda: _FakeConn(log),
+    )
+
+    class _DummyEmbedder:
+        dimension = 3
+
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            return [[0.1, 0.2, 0.3] for _ in texts]
+
+    pipeline = DocumentIngestionPipeline(
+        settings=Settings(chunk_size=300, chunk_overlap=30, min_chunk_size=5),
+        embedding_provider=_DummyEmbedder(),
+        vector_store=store,
+    )
+    result = pipeline.ingest_bytes(b"Hello Supabase pgvector!", "note.txt")
+    assert result.collection == "enterprise_documents"
+    assert result.vectors_stored == 1
