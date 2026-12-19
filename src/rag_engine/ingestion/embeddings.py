@@ -119,8 +119,12 @@ class OpenAICompatibleEmbeddingProvider:
                     json=payload,
                 )
                 response.raise_for_status()
-                items = sorted(response.json()["data"], key=lambda item: item["index"])
-                vectors.extend([list(map(float, item["embedding"])) for item in items])
+                raw_items = response.json()["data"]
+                ordered = sorted(
+                    enumerate(raw_items),
+                    key=lambda pair: pair[1].get("index", pair[0]),
+                )
+                vectors.extend([list(map(float, item["embedding"])) for _, item in ordered])
 
         if vectors:
             self._dimension = len(vectors[0])

@@ -210,3 +210,37 @@ def test_nvidia_nim_embedding_sends_input_type(monkeypatch):
 
     assert captured[0]["input_type"] == "passage"
     assert captured[1]["input_type"] == "query"
+
+
+def test_api_embedding_handles_missing_index_field(monkeypatch):
+    class _FakeResponse:
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict[str, object]:
+            # Gemini OpenAI-compat /embeddings omits "index" on items
+            return {"data": [{"embedding": [0.25, 0.75]}]}
+
+    class _FakeHttpxClient:
+        def __init__(self, **_kwargs) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, _url: str, headers=None, json=None):
+            del headers, json
+            return _FakeResponse()
+
+    monkeypatch.setattr("rag_engine.ingestion.embeddings.httpx.Client", _FakeHttpxClient)
+
+    provider = OpenAICompatibleEmbeddingProvider(
+        api_base="https://generativelanguage.googleapis.com/v1beta/openai",
+        api_key="gemini-test",
+        model_name="gemini-embedding-001",
+        private_mode=False,
+    )
+    assert provider.embed_query("hello") == [0.25, 0.75]
